@@ -1,0 +1,51 @@
+name: Big Update Notification
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  send_fcm:
+    if: contains(github.event.head_commit.message, 'bigupdate')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install firebase-admin
+        run: pip install firebase-admin
+
+      - name: Send Firebase Notification
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          python - << 'EOF'
+          import json, os
+          import firebase_admin
+          from firebase_admin import credentials, messaging
+
+          cred_dict = json.loads(os.environ["FIREBASE_SERVICE_ACCOUNT"])
+          firebase_admin.initialize_app(credentials.Certificate(cred_dict))
+
+          title = "Kule Dash Güncellendi!"
+          body = "Yeni özellikler ve iyileştirmeler geldi. Hemen oyna!"
+
+          if os.path.exists("version.json"):
+              with open("version.json", "r", encoding="utf-8") as f:
+                  vdata = json.load(f)
+              title = vdata.get("notify_title", title)
+              body = vdata.get("notify_body", vdata.get("notes", body))
+
+          msg = messaging.Message(
+              notification=messaging.Notification(title=title, body=body),
+              topic="all_players"
+          )
+          resp = messaging.send(msg)
+          print("Bildirim gönderildi:", resp)
+          EOF
